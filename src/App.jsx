@@ -4,10 +4,10 @@ import './App.css'
 const LOOKUP_DEBOUNCE_MS = 450
 
 const CAMPAIGN_COPY = {
-  billShortName: 'Epstein Transparency Bill',
-  billLongName: 'Epstein Files Transparency and Accountability Act (Draft)',
+  billShortName: 'MAD Act',
+  billLongName: 'MAD Act',
   preamble:
-    'Replace this draft preamble with your final campaign language. Suggested direction: this bill should mandate full, lawful transparency around all Epstein-related records while protecting victims, preserving due process, and ensuring public accountability for failures in oversight.',
+    'Replace this draft preamble with your final campaign language for the MAD Act. Suggested direction: this bill should mandate full, lawful transparency around relevant records while protecting victims, preserving due process, and ensuring public accountability for failures in oversight.',
   billOutline: [
     'Require timely public release of eligible Epstein-related records through a defined federal review process.',
     'Create clear redaction rules that protect victims and legally protected personal data while preventing over-redaction.',
@@ -26,6 +26,7 @@ function App() {
   const [activeZip, setActiveZip] = useState('')
   const [callChecks, setCallChecks] = useState({})
   const [isBillModalOpen, setIsBillModalOpen] = useState(false)
+  const [callbackReminderDate, setCallbackReminderDate] = useState('')
 
   const requestIdRef = useRef(0)
 
@@ -41,12 +42,23 @@ function App() {
         return
       }
 
+      const storedChecks = loadStoredChecks(zip, lookupResult.officials)
+      const storedReminder = loadStoredReminder(zip)
+      const shouldAutoSetReminder =
+        !storedReminder && isChecklistComplete(lookupResult.officials, storedChecks)
+      const nextReminderDate = shouldAutoSetReminder ? getTomorrowIsoDate() : storedReminder
+
+      if (shouldAutoSetReminder) {
+        storeReminderDate(zip, nextReminderDate)
+      }
+
       setLookupStatus('success')
       setLocationLabel(lookupResult.locationLabel)
       setDistrictLabel(lookupResult.districtLabel)
       setOfficials(lookupResult.officials)
       setActiveZip(zip)
-      setCallChecks(loadStoredChecks(zip, lookupResult.officials))
+      setCallChecks(storedChecks)
+      setCallbackReminderDate(nextReminderDate)
     } catch (error) {
       if (requestId !== requestIdRef.current) {
         return
@@ -63,6 +75,7 @@ function App() {
       setOfficials([])
       setActiveZip('')
       setCallChecks({})
+      setCallbackReminderDate('')
     }
   }, [])
 
@@ -148,6 +161,7 @@ function App() {
       setOfficials([])
       setActiveZip('')
       setCallChecks({})
+      setCallbackReminderDate('')
     }
   }
 
@@ -158,10 +172,15 @@ function App() {
   }
 
   const toggleCallCheck = (officialId) => {
-    setCallChecks((previousChecks) => ({
-      ...previousChecks,
-      [officialId]: !previousChecks[officialId],
-    }))
+    setCallChecks((previousChecks) => {
+      const nextChecks = {
+        ...previousChecks,
+        [officialId]: !previousChecks[officialId],
+      }
+
+      maybeStoreReminder(activeZip, callbackReminderDate, officials, nextChecks, setCallbackReminderDate)
+      return nextChecks
+    })
   }
 
   const markCalledFromPhoneTap = (officialId) => {
@@ -170,10 +189,13 @@ function App() {
         return previousChecks
       }
 
-      return {
+      const nextChecks = {
         ...previousChecks,
         [officialId]: true,
       }
+
+      maybeStoreReminder(activeZip, callbackReminderDate, officials, nextChecks, setCallbackReminderDate)
+      return nextChecks
     })
   }
 
@@ -183,7 +205,7 @@ function App() {
       <main className="app-shell">
         <section className="hero panel">
           <p className="eyebrow">Make 3 Calls. Build Pressure.</p>
-          <h1>Call Your Congressperson About the Bill</h1>
+          <h1>Call Your Congressperson About the MAD Act</h1>
           <p className="hero-copy">
             Enter your ZIP code and instantly get your U.S. House member plus both U.S. senators,
             including tap-to-call phone links and a ready-to-read script.
@@ -192,9 +214,6 @@ function App() {
             <button type="button" className="btn btn-primary" onClick={() => setIsBillModalOpen(true)}>
               Read Bill + Preamble
             </button>
-            <a className="btn btn-secondary" href="#lookup-form">
-              Start Calling
-            </a>
           </div>
         </section>
 
@@ -243,23 +262,6 @@ function App() {
 
         {officials.length > 0 ? (
           <>
-            <section className="panel progress-panel">
-              <div className="progress-topline">
-                <h2>Citizen Checklist</h2>
-                <p>
-                  {calledCount} of {officials.length} calls completed
-                </p>
-              </div>
-              <div className="progress-track" role="presentation" aria-hidden="true">
-                <span className="progress-fill" style={{ width: `${progressPercent}%` }} />
-              </div>
-              {allCallsComplete ? (
-                <p className="completion-badge">Duty fulfilled. All calls complete.</p>
-              ) : (
-                <p className="completion-hint">Finish all three calls to complete the mission.</p>
-              )}
-            </section>
-
             <section className="panel officials-panel">
               <h2>Tap To Call</h2>
               <div className="officials-grid">
@@ -268,31 +270,39 @@ function App() {
 
                   return (
                     <article key={official.id} className={`official-card ${isChecked ? 'official-card-done' : ''}`}>
-                      <p className="office-label">{official.officeLabel}</p>
+                      <div className="official-topline">
+                        <p className="office-label">{official.officeLabel}</p>
+                        <button
+                          type="button"
+                          className={`check-toggle ${isChecked ? 'check-toggle-on' : ''}`}
+                          aria-label={
+                            isChecked
+                              ? `Unmark ${official.name} as called`
+                              : `Mark ${official.name} as called`
+                          }
+                          onClick={() => toggleCallCheck(official.id)}
+                        >
+                          {isChecked ? '✓' : '○'}
+                        </button>
+                      </div>
                       <h3>{official.name}</h3>
                       <p className="party-line">
                         {official.party} {official.state ? `· ${official.state}` : ''}
                       </p>
 
-                      {official.phone ? (
-                        <a
-                          className="phone-link"
-                          href={toTelHref(official.phone)}
-                          onClick={() => markCalledFromPhoneTap(official.id)}
-                        >
-                          Call {formatPhone(official.phone)}
-                        </a>
-                      ) : (
-                        <p className="phone-unavailable">Phone number unavailable</p>
-                      )}
-
-                      <button
-                        type="button"
-                        className={`btn toggle-btn ${isChecked ? 'toggle-btn-on' : ''}`}
-                        onClick={() => toggleCallCheck(official.id)}
-                      >
-                        {isChecked ? 'Checked Off' : 'Mark As Called'}
-                      </button>
+                      <div className="official-actions">
+                        {official.phone ? (
+                          <a
+                            className="phone-link"
+                            href={toTelHref(official.phone)}
+                            onClick={() => markCalledFromPhoneTap(official.id)}
+                          >
+                            Call {formatPhone(official.phone)}
+                          </a>
+                        ) : (
+                          <p className="phone-unavailable">Phone number unavailable</p>
+                        )}
+                      </div>
                     </article>
                   )
                 })}
@@ -304,6 +314,30 @@ function App() {
               <h2>Call Script</h2>
               <p>Read this while you are on the phone:</p>
               <pre className="script-block">{callScript}</pre>
+            </section>
+
+            <section className="panel progress-panel">
+              <div className="progress-topline">
+                <h2>Citizen Checklist</h2>
+                <p>
+                  {calledCount} of {officials.length} calls completed
+                </p>
+              </div>
+              <div className="progress-track" role="presentation" aria-hidden="true">
+                <span className="progress-fill" style={{ width: `${progressPercent}%` }} />
+              </div>
+              {allCallsComplete ? (
+                <>
+                  <p className="completion-badge">Duty fulfilled. All calls complete.</p>
+                  {callbackReminderDate ? (
+                    <p className="callback-reminder">
+                      Callback reminder saved for {formatDisplayDate(callbackReminderDate)}.
+                    </p>
+                  ) : null}
+                </>
+              ) : (
+                <p className="completion-hint">Finish all three calls to complete the mission.</p>
+              )}
             </section>
           </>
         ) : null}
@@ -335,7 +369,7 @@ function App() {
               </ol>
             </section>
             <button type="button" className="btn btn-primary" onClick={() => setIsBillModalOpen(false)}>
-              Close And Start Calling
+              Close
             </button>
           </div>
         </div>
@@ -350,6 +384,10 @@ function normalizeZip(rawValue) {
 
 function getProgressStorageKey(zip) {
   return `call-progress-${zip}`
+}
+
+function getReminderStorageKey(zip) {
+  return `call-reminder-${zip}`
 }
 
 function loadStoredChecks(zip, officials) {
@@ -371,6 +409,22 @@ function loadStoredChecks(zip, officials) {
     result[official.id] = Boolean(savedChecks[official.id])
     return result
   }, {})
+}
+
+function loadStoredReminder(zip) {
+  try {
+    return window.localStorage.getItem(getReminderStorageKey(zip)) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function storeReminderDate(zip, reminderDate) {
+  try {
+    window.localStorage.setItem(getReminderStorageKey(zip), reminderDate)
+  } catch {
+    // Ignore storage failures in private mode or restricted environments.
+  }
 }
 
 async function lookupOfficialsByZip(zip) {
@@ -501,6 +555,43 @@ function formatPhone(phoneNumber) {
   }
 
   return phoneNumber
+}
+
+function getTomorrowIsoDate() {
+  const tomorrow = new Date()
+  tomorrow.setHours(0, 0, 0, 0)
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  const year = tomorrow.getFullYear()
+  const month = String(tomorrow.getMonth() + 1).padStart(2, '0')
+  const day = String(tomorrow.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function formatDisplayDate(isoDate) {
+  const parsed = new Date(`${isoDate}T00:00:00`)
+  if (Number.isNaN(parsed.getTime())) {
+    return 'tomorrow'
+  }
+
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  }).format(parsed)
+}
+
+function isChecklistComplete(officials, checks) {
+  return officials.length > 0 && officials.every((official) => Boolean(checks[official.id]))
+}
+
+function maybeStoreReminder(activeZip, currentReminderDate, officials, nextChecks, setCallbackReminderDate) {
+  if (!activeZip || currentReminderDate || !isChecklistComplete(officials, nextChecks)) {
+    return
+  }
+
+  const tomorrowIsoDate = getTomorrowIsoDate()
+  setCallbackReminderDate(tomorrowIsoDate)
+  storeReminderDate(activeZip, tomorrowIsoDate)
 }
 
 async function fetchJson(url, label) {

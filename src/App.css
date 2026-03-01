@@ -247,6 +247,12 @@
   color: var(--ink-muted);
 }
 
+.callback-reminder {
+  margin: 0;
+  color: #1f4a78;
+  font-weight: 600;
+}
+
 .officials-panel {
   display: grid;
   gap: 0.8rem;
@@ -279,6 +285,13 @@
   background: #f3fcf4;
 }
 
+.official-topline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .office-label {
   margin: 0;
   font-size: 0.8rem;
@@ -300,8 +313,16 @@
   color: var(--ink-muted);
 }
 
+.official-actions {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
 .phone-link {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   width: fit-content;
   color: #fff;
   text-decoration: none;
@@ -318,19 +339,27 @@
 .phone-unavailable {
   margin: 0;
   color: #6d7f93;
+  font-weight: 600;
 }
 
-.toggle-btn {
-  border: 1px solid var(--line);
-  background: #fff;
-  color: var(--ink);
-  padding: 0.55rem 0.85rem;
+.check-toggle {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  border: 1px solid #8db8de;
+  background: #e8f2fd;
+  color: #2f5882;
+  font-size: 1.1rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-.toggle-btn-on {
+.check-toggle-on {
   border-color: #7dc486;
   color: #1a6b24;
-  background: var(--green-soft);
+  background: #def4e1;
 }
 
 .data-note {
